@@ -31,7 +31,3 @@ def get_content(articles: list[tuple]) -> list[tuple]:
     articles_with_content.append((title, real_url, text))
 
   return articles_with_content
-
-
-articles = get_articles("Trump")
-print(get_content(articles))
