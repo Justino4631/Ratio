@@ -12,7 +12,7 @@ def main() -> None:
     
     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
     texts = get_content(relevant_articles)
-
+    
     content = texts[0]
     analysis = analyze_text(content)
     tldr, key_points, facts, bias = analysis.tldr, analysis.key_points, analysis.facts, analysis.bias
