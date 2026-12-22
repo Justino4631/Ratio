@@ -5,7 +5,7 @@ class Summary(BaseModel):
     tldr: str = Field(description="2-3 sentence summary using only the text.")
     key_points: str = Field(description="3-5 concise bullet points.")
     facts: str = Field(description="Concrete facts from the text only.")
-    bias: str = Field(description="Identify any bias or misleading narrative present in only the provided text. This could include relation to a political party, news channel, etc...")
+    bias: str = Field(description="Identify any bias or misleading narrative present in only the provided text. This could include relation to a political party, news channel, etc... Demonstrate why and how the bias is present and impacts the retelling of the story")
 
 def clean_content(content: dict) -> str:
     lines = []
