@@ -2,9 +2,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from backend.google_search import get_articles, get_content
-from backend.extract_keywords_from_question import get_keywords_keybert, get_keywords_spacy
-from backend.agent import analyze_text
+from google_search import get_articles, get_content
+from extract_keywords_from_question import get_keywords_keybert, get_keywords_spacy
+from agent import analyze_text
 
 app = FastAPI()
 

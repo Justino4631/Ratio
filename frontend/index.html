@@ -6,6 +6,15 @@
     <title>Ratio</title>
 </head>
 <body>
-    
+    <input type="text" placeholder="Enter a pressing political question...">
+    <button id="submitBtn">Submit</button>
+    <script>
+        const url = "https://ratio-udyi.onrender.com";
+
+        document.getElementById("submitBtn").addEventListener("click", async () => {
+            fetch(`${url}/process`)
+            .then(re)
+        })
+    </script>
 </body>
 </html>
