@@ -1,6 +1,5 @@
 from keybert import KeyBERT
 import spacy
-import pytextrank
 
 model = KeyBERT()
 
