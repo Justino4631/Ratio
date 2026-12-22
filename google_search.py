@@ -71,11 +71,11 @@ def get_content(articles: list[dict]) -> list[dict]:
 
     return enriched
   
-if __name__ == "__main__":
-  query = "Does the outlook on the economy change or remain the same?"
-  articles = get_articles(query)
-  content = get_content(articles)
-  print(list(content[0].keys()))
+# if __name__ == "__main__":
+#   query = "Does the outlook on the economy change or remain the same?"
+#   articles = get_articles(query)
+#   content = get_content(articles)
+#   print(list(content[0].keys()))
   
-  with open("example.json", "w") as file:
-    file.write(json.dumps(content[0], indent=4))
+#   with open("example.json", "w") as file:
+#     file.write(json.dumps(content[0], indent=4))
