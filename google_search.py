@@ -1,33 +1,81 @@
-import feedparser
 from googlenewsdecoder import gnewsdecoder
 from pygooglenews import GoogleNews
-from trafilatura import extract, fetch_url
+from trafilatura import bare_extraction, fetch_url
+import json
 
 gn = GoogleNews(lang="en", country="US")
 
-
 def get_articles(query: str, time_frame: str = "7d", max_results: int = 10):
-  search = gn.search(query, when=time_frame)
-  articles = []
-  for entry in search["entries"][: min(len(search["entries"]), max_results)]:
-    articles.append((entry["title"], entry["link"]))
-  return articles
+    search = gn.search(query, when=time_frame)
+    articles = []
 
+    for entry in search["entries"][:max_results]:
+        source = entry.get("source") or {}
+        publisher = (
+            source.get("title")
+            or source.get("name")
+            or (source if isinstance(source, str) else None)
+        )
+        articles.append(
+            {
+                "title": entry.get("title"),
+                "link": entry.get("link"),
+                "publisher": publisher,
+                "published": entry.get("published"),
+            }
+        )
 
-def get_content(articles: list[tuple]) -> list[tuple]:
-  articles_with_content = []
-  for title, fake_url in articles:
-    decoded = gnewsdecoder(fake_url, interval=1)
+    return articles
 
-    if not decoded.get("success"):  #type: ignore
-      articles_with_content.append((title, fake_url, None))
-      continue
+def get_content(articles: list[dict]) -> list[dict]:
+    enriched = []
 
-    real_url = decoded["decoded_url"] #type: ignore
-    downloaded = fetch_url(real_url)
+    for article in articles:
+        fake_url = article["link"]
+        decoded = gnewsdecoder(fake_url, interval=1)
 
-    text = extract(downloaded, include_comments=False) if downloaded else None
+        if not decoded.get("success"):  # type: ignore
+            enriched.append(
+                {
+                    **article,
+                    "url": fake_url,
+                    "author": None,
+                    "sitename": article.get("publisher"),
+                    "text": None,
+                }
+            )
+            continue
 
-    articles_with_content.append((title, real_url, text))
+        real_url = decoded["decoded_url"]  # type: ignore
+        downloaded = fetch_url(real_url)
+        doc = (
+            bare_extraction(downloaded, url=real_url, with_metadata=True)
+            if downloaded
+            else None
+        )
 
-  return articles_with_content
+        author = getattr(doc, "author", None) if doc else None
+        sitename = getattr(doc, "sitename", None) if doc else None
+        text = getattr(doc, "text", None) if doc else None
+
+        enriched.append(
+            {
+                **article,
+                "url": real_url,
+                "author": author,
+                "publisher": article.get("publisher") or sitename,
+                "date": getattr(doc, "date", None) if doc else article.get("published"),
+                "text": text,
+            }
+        )
+
+    return enriched
+  
+if __name__ == "__main__":
+  query = "Does the outlook on the economy change or remain the same?"
+  articles = get_articles(query)
+  content = get_content(articles)
+  print(list(content[0].keys()))
+  
+  with open("example.json", "w") as file:
+    file.write(json.dumps(content[0], indent=4))

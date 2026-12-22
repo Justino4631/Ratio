@@ -1,4 +1,4 @@
-import gdelt_doc
+import failed_tests.gdelt_doc as gdelt_doc
 import requests
 import pandas as pd
 
