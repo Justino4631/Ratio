@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from google_search import get_articles, get_content
-from extract_keywords_from_question import get_keywords_keybert, get_keywords_spacy
 from agent import analyze_text
 
 app = FastAPI()
@@ -19,10 +18,7 @@ class Prompt(BaseModel):
     text: str
     
 def run_pipeline(prompt: str) -> dict:
-    keywords = get_keywords_keybert(prompt)
-    
-    relevant_articles = get_articles(" ".join(keywords), time_frame="7d", max_results=10)
-    #NOTE: could change to just prompt instead of joining keywords
+    relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
     
     texts = get_content(relevant_articles)
 
