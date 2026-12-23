@@ -30,7 +30,7 @@ def clean_content(content: dict) -> str:
   return "\n".join(lines)
 
 
-def analyze_text(content: dict, model: str = "gemini-2.5-flash") -> Summary:
+def analyze_text(content: dict, model: str = "gemini-3.5-flash-lite") -> Summary:
   api_key = os.getenv("GEMINI_API_KEY")
   if not api_key:
     raise RuntimeError("Missing GEMINI_API_KEY environment variable.")

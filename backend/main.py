@@ -39,3 +39,7 @@ def run_pipeline(prompt: str) -> dict:
 @app.post("/process")
 def process_query(payload: Prompt):
     return run_pipeline(payload.text)
+
+@app.get("/safety")
+def hello():
+    return "Hello!"

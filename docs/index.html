@@ -8,9 +8,29 @@
 <body>
     <input type="text" placeholder="Enter a pressing political question..." id="textInput">
     <button id="submitBtn">Submit</button>
+    <button id="safetyBtn">Test Safety</button>
     <script>
         const url = "https://ratio-udyi.onrender.com";
         
+        document.getElementById("safetyBtn").addEventListener("click", () => {
+            fetch(`${url}/safety`, {
+                method: "GET",
+                headers: {
+                    "Content-Type": "application/json"
+                }
+            })
+            .then(response => {
+                if(!response.ok){
+                    throw new Error(`HTTP Error: ${response.status}`)
+                }
+                return response.json()
+            })
+            .then(data => {
+                console.log(data)
+            })
+            .catch(err => console.error(err))
+        })
+
         document.getElementById("submitBtn").addEventListener("click", async () => {
             const text = document.getElementById("textInput").value.trim();
             fetch(`${url}/process`, {
