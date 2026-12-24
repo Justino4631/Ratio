@@ -25,7 +25,7 @@ def run_pipeline(prompt: str) -> dict:
     if not texts:
         raise HTTPException(status_code=404, detail="No article data found for provided prompt")
     
-    content = texts[:10]
+    content = texts[:5]
     analyses = [analyze_text(item) for item in content]
 
     if analyses:
