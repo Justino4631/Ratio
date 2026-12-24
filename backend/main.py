@@ -25,15 +25,22 @@ def run_pipeline(prompt: str) -> dict:
     if not texts:
         raise HTTPException(status_code=404, detail="No article data found for provided prompt")
     
-    content = texts[0]
-    analysis = analyze_text(content)
-    tldr, key_points, facts, bias = analysis.tldr, analysis.key_points, analysis.facts, analysis.bias
+    content = texts[:10]
+    analyses = [analyze_text(item) for item in content]
+
+    if analyses:
+        tldrs, key_points, facts, biases = map(
+            list,
+            zip(*((a.tldr, a.key_points, a.facts, a.bias) for a in analyses)),
+        )
+    else:
+        tldrs, key_points, facts, biases = [], [], [], []
     
     return {
-        "tldr": tldr,
+        "tldr": tldrs,
         "key_points": key_points,
         "facts": facts,
-        "bias": bias
+        "bias": biases
     }
     
 @app.post("/process")
