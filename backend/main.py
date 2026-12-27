@@ -36,44 +36,23 @@ def run_pipeline(prompt: str) -> dict:
             raise HTTPException(
                 status_code=404, detail="No article data found for provided prompt"
             )
-
-        tldrs: list[str] = []
-        key_points: list[str] = []
-        facts: list[str] = []
-        biases: list[str] = []
-
-        for item in texts[:5]:
-            if not isinstance(item, dict):
-                continue
-            article_text = item.get("text")
-            if not isinstance(article_text, str) or not article_text.strip():
-                continue
-
-            try:
-                analysis = analyze_text(item)
-            except Exception as exc:
-                print(
-                    f"Skipping article due to error: {type(exc).__name__}: {exc}",
-                    flush=True,
-                )
-                continue
-
-            tldrs.append(analysis.tldr)
-            key_points.append(analysis.key_points)
-            facts.append(analysis.facts)
-            biases.append(analysis.bias)
-
-        if not tldrs:
+        
+        tldr = texts[0]['tldr']
+        key_points = texts[0]['key_points']
+        facts = texts[0]['facts']
+        bias = texts[0]['bias']
+        
+        if not tldr:
             raise HTTPException(
                 status_code=502,
                 detail="Could not analyze any retrieved articles for the provided prompt.",
             )
 
         return {
-            "tldr": tldrs,
+            "tldr": tldr,
             "key_points": key_points,
             "facts": facts,
-            "bias": biases,
+            "bias": bias,
         }
 
     except HTTPException:
