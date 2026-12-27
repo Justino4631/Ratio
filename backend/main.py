@@ -19,21 +19,28 @@ class Prompt(BaseModel):
     
 def run_pipeline(prompt: str) -> dict:
     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
-    
-    texts = get_content(relevant_articles)
 
-    if not texts:
-        raise HTTPException(status_code=404, detail="No article data found for provided prompt")
-    
-    content = texts[0]
+    if not relevant_articles:
+        raise HTTPException(status_code=404, detail="No articles found for that prompt")
+
+    content = None
+    for article in relevant_articles:
+        candidate = get_content([article])[0]
+        if (candidate.get("text") or "").strip():
+            content = candidate
+            break
+        print(f"No text extracted from: {candidate.get('url')}", flush=True)
+
+    if content is None:
+        raise HTTPException(status_code=502, detail="Found articles, but couldn't read any of them")
+
     analysis = analyze_text(content)
-    tldr, key_points, facts, bias = analysis.tldr, analysis.key_points, analysis.facts, analysis.bias
-    
+
     return {
-        "tldr": tldr,
-        "key_points": key_points,
-        "facts": facts,
-        "bias": bias
+        "tldr": analysis.tldr,
+        "key_points": analysis.key_points,
+        "facts": analysis.facts,
+        "bias": analysis.bias,
     }
     
 @app.post("/process")
