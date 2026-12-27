@@ -9,9 +9,11 @@
     <input type="text" placeholder="Enter a pressing political question..." id="textInput">
     <button id="submitBtn">Submit</button>
     <button id="safetyBtn">Test Safety</button>
+    <p id="output">Press a button and check this output to see if something happens...</p>
+
     <script>
         const url = "https://ratio-udyi.onrender.com";
-        
+        const outputBtn = document.getElementById("output")
         document.getElementById("safetyBtn").addEventListener("click", () => {
             fetch(`${url}/safety`, {
                 method: "GET",
@@ -22,11 +24,12 @@
             .then(response => {
                 if(!response.ok){
                     throw new Error(`HTTP Error: ${response.status}`)
+                    outputBtn.textContent = `HTTP Error after safety button pressed: ${response.status}`
                 }
                 return response.json()
             })
             .then(data => {
-                console.log(data)
+                outputBtn.textContent = `Safety button pressed. Output: ${data}`
             })
             .catch(err => console.error(err))
         })
@@ -43,10 +46,12 @@
                 .then(response => {
                     if(!response.ok){
                         throw new Error(`HTTP Error: ${response.status}`)
+                        outputBtn.textContent = `HTTP Error after AT article analyses tested: ${response.status}`
                     }
                     return response.json();
                 })
                 .then(data => {
+                    output.textContent = `Testing AI article analyses: ${data}`; 
                     console.log(data)
                 })
                 .catch(err => console.error(err));

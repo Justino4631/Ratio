@@ -17,31 +17,72 @@ app.add_middleware(
 class Prompt(BaseModel):
     text: str
 
-def run_pipeline(prompt: str) -> dict:
+# def run_pipeline(prompt: str) -> dict:
+#     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
+
+#     if not relevant_articles:
+#         raise HTTPException(status_code=404, detail="No articles found for that prompt")
+
+#     content = None
+#     for article in relevant_articles:
+#         candidate = get_content([article])[0]
+#         if (candidate.get("text") or "").strip():
+#             content = candidate
+#             break
+#         print(f"No text extracted from: {candidate.get('url')}", flush=True)
+
+#     if content is None:
+#         raise HTTPException(status_code=502, detail="Found articles, but couldn't read any of them")
+
+#     analysis = analyze_text(content)
+
+#     return {
+#         "tldr": analysis.tldr,
+#         "key_points": analysis.key_points,
+#         "facts": analysis.facts,
+#         "bias": analysis.bias,
+#     }
+
+def run_pipeline(prompt: str) -> list[dict]:
     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
-
+    
     if not relevant_articles:
-        raise HTTPException(status_code=404, detail="No articles found for that prompt")
-
-    content = None
+        raise HTTPException(status_code=404, detail="ERROR: No articles found for that prompt")
+    
+    analyses = []
+    
     for article in relevant_articles:
-        candidate = get_content([article])[0]
-        if (candidate.get("text") or "").strip():
-            content = candidate
+        extracted = get_content([article])
+        if not extracted:
+            continue
+        
+        candidate = extracted[0]
+        
+        if not (candidate.get("text") or "").strip():
+            print(f"No text extracted from: {candidate.get('url')}", flush=True)
+            continue
+        
+        try:
+            analysis = analyze_text(candidate)
+        except Exception as e:
+            print(f"Skipping {candidate.get("url")} as an error occurred: {e}", flush=True)
+        
+        analyses.append({
+            "title": candidate.get("title"),
+            "url": candidate.get("url"),
+            "published": candidate.get("published_date") or candidate.get("published"),
+            "tldr": analysis.tldr,
+            "key_points": analysis.key_points,
+            "facts": analysis.facts,
+            "bias": analysis.bias
+        })
+        
+        if len(analyses) == 5:
             break
-        print(f"No text extracted from: {candidate.get('url')}", flush=True)
-
-    if content is None:
-        raise HTTPException(status_code=502, detail="Found articles, but couldn't read any of them")
-
-    analysis = analyze_text(content)
-
-    return {
-        "tldr": analysis.tldr,
-        "key_points": analysis.key_points,
-        "facts": analysis.facts,
-        "bias": analysis.bias,
-    }
+    
+    if not analyses:
+        raise HTTPException(status_code=502, detail="Found articles but could not extract information from them")
+    return analyses
     
 @app.post("/process")
 def process_query(payload: Prompt):
