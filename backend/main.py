@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from google_search import get_articles, get_content
+from tavily_search import get_articles, get_content
 from agent import analyze_text
 
 app = FastAPI()
@@ -16,7 +16,7 @@ app.add_middleware(
 
 class Prompt(BaseModel):
     text: str
-    
+
 def run_pipeline(prompt: str) -> dict:
     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
 
