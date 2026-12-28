@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from tavily_search import get_articles, get_content
-from agent import analyze_text
+from agent import analyze_text, breakdown_debate
 
 app = FastAPI()
 
@@ -16,6 +16,9 @@ app.add_middleware(
 
 class Prompt(BaseModel):
     text: str
+
+class ArticleAnalyses(BaseModel):
+    analyses: list[dict]
 
 # def run_pipeline(prompt: str) -> dict:
 #     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
@@ -43,7 +46,7 @@ class Prompt(BaseModel):
 #         "bias": analysis.bias,
 #     }
 
-def run_pipeline(prompt: str) -> list[dict]:
+def run_article_analyses(prompt: str) -> list[dict]:
     relevant_articles = get_articles(prompt, time_frame="7d", max_results=10)
     
     if not relevant_articles:
@@ -65,7 +68,8 @@ def run_pipeline(prompt: str) -> list[dict]:
         try:
             analysis = analyze_text(candidate)
         except Exception as e:
-            print(f"Skipping {candidate.get("url")} as an error occurred: {e}", flush=True)
+            print(f"Skipping {candidate.get('url')} as an error occurred: {e}", flush=True)
+            continue
         
         analyses.append({
             "title": candidate.get("title"),
@@ -83,10 +87,20 @@ def run_pipeline(prompt: str) -> list[dict]:
     if not analyses:
         raise HTTPException(status_code=502, detail="Found articles but could not extract information from them")
     return analyses
-    
+
 @app.post("/process")
 def process_query(payload: Prompt):
-    return run_pipeline(payload.text)
+    return run_article_analyses(payload.text)
+
+@app.post("/breakdown")
+def process_breakdown(payload: ArticleAnalyses):
+    if not payload.analyses:
+        raise HTTPException(status_code=400, detail="At least one article analyses required.")
+    
+    try:
+        return breakdown_debate(payload.analyses)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Something went wrong when generating... {e}")
 
 @app.get("/safety")
 def hello():

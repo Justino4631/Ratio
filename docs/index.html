@@ -9,11 +9,18 @@
     <input type="text" placeholder="Enter a pressing political question..." id="textInput">
     <button id="submitBtn">Submit</button>
     <button id="safetyBtn">Test Safety</button>
-    <p id="output">Press a button and check this output to see if something happens...</p>
+    <pre id="output">Press a button and check this output to see if something happens...</pre>
+
+    <pre id="debateBreakdown">Click the 'break down debate' button and stuff will appear here...</pre>
+    <button id="dbButton">Break down debate</button>
 
     <script>
         const url = "https://ratio-udyi.onrender.com";
-        const outputBtn = document.getElementById("output")
+        const outputPgph = document.getElementById("output")
+        const dbPgph = document.getElementById("debateBreakdown")
+
+        let latestAnalyses = [];
+
         document.getElementById("safetyBtn").addEventListener("click", () => {
             fetch(`${url}/safety`, {
                 method: "GET",
@@ -23,13 +30,14 @@
             })
             .then(response => {
                 if(!response.ok){
+                    outputPgph.textContent = `HTTP Error after safety button pressed: ${response.status}`
                     throw new Error(`HTTP Error: ${response.status}`)
-                    outputBtn.textContent = `HTTP Error after safety button pressed: ${response.status}`
                 }
                 return response.json()
             })
             .then(data => {
-                outputBtn.textContent = `Safety button pressed. Output: ${data}`
+                outputPgph.textContent = `Safety button pressed. Output: ${JSON.stringify(data, null, 2)}`
+                console.log(`Safety button pressed. Output: ${data}`)
             })
             .catch(err => console.error(err))
         })
@@ -45,16 +53,44 @@
             })
                 .then(response => {
                     if(!response.ok){
+                        outputPgph.textContent = `HTTP Error after AT article analyses tested: ${response.status}`
                         throw new Error(`HTTP Error: ${response.status}`)
-                        outputBtn.textContent = `HTTP Error after AT article analyses tested: ${response.status}`
                     }
                     return response.json();
                 })
                 .then(data => {
-                    output.textContent = `Testing AI article analyses: ${data}`; 
+                    latestAnalyses = data;
+                    output.textContent = `Testing AI article analyses: ${JSON.stringify(data, null, 2)}`; 
                     console.log(data)
                 })
                 .catch(err => console.error(err));
+        })
+
+        document.getElementById("dbButton").addEventListener("click", async () => {
+            if(!latestAnalyses.length){
+                dbPgph.textContent = "Run 'Submit' first with topic question to fetch article analyses";
+                return;
+            }
+
+            dbPgph.textContent = "Breaking down debate..."
+
+            fetch(`${url}/breakdown`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({analyses: latestAnalyses})
+            })
+            .then(response => {
+                if(!response.ok){
+                    dbPgph.textContent = `HTTP Error after Debate Breakdown Tested: ${response.status}`
+                    throw new Error(`HTTP Error: ${response.status}`)
+                }
+                return response.json()
+            })
+            .then(data => {
+                dbPgph.textContent = `Debate Breakdown: ${JSON.stringify(data, null, 2)}`;
+                console.log(data);
+            })
+            .catch(err => console.error(err))
         })
     </script>
 </body>

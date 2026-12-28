@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
+import json
 
 load_dotenv()
 
@@ -20,6 +21,15 @@ class Summary(BaseModel):
         )
     )
 
+class ArgumentAnalysis(BaseModel):
+    side: str = Field(description="Name of a major side or perspective in the debate (e.g., political group, organization, or viewpoint) present in the provided texts")
+    arguments: list[str] = Field(description="2-4 concise 1-2 sentence summaries of this side's core arguments, based on only the provided texts.")
+    evidence: list[str] = Field(description="Concrete facts, quotes, or claims this side uses as support. Include a URL only if it appears directly in the provided text.")
+    flaws: list[str] = Field(description="Potential weaknesses, biases, logical fallacies, or missing context in this side's arguments, grounded in the provided texts.")
+
+class DebateBreakdown(BaseModel):
+    topic: str = Field(description="The core question or issue being debated.")
+    sides: list[ArgumentAnalysis] = Field(description="A list of all major sides identified in the provided texts, each with its own arguments, evidence, and flaws.")
 
 def clean_content(content: dict) -> str:
     if not isinstance(content, dict):
@@ -44,7 +54,6 @@ def clean_content(content: dict) -> str:
 
     lines.append(f"\nArticle: {article_text.strip()}")
     return "\n".join(lines)
-
 
 def analyze_text(content: dict, model: str = "gemini-3.5-flash-lite") -> Summary:
     api_key = os.getenv("GEMINI_API_KEY")
@@ -76,3 +85,33 @@ def analyze_text(content: dict, model: str = "gemini-3.5-flash-lite") -> Summary
         raise RuntimeError("Empty response returned from the API.")
 
     return Summary.model_validate_json(raw)
+
+def breakdown_debate(content: list, model: str = "gemini-3.5-flash-lite") -> DebateBreakdown:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY environment variable")
+    
+    client = genai.Client(api_key=api_key)
+    
+    prompt = (
+        "Break down the debate over the topic covered in these analyses of articles."
+        "Use ONLY the given text and data to base your points."
+        "Return valid JSON matching the schema.\n\n"
+        f"{json.dumps(content, indent=2)}"
+    )
+    
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            max_output_tokens=2048,
+            response_mime_type="application/json",
+            response_schema=DebateBreakdown
+        ),
+    )
+    
+    raw = (response.text or "").strip()
+    if not raw:
+        raise RuntimeError("Empty JSON returned from the API.")
+    
+    return DebateBreakdown.model_validate_json(raw)
