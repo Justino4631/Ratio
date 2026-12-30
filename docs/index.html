@@ -4,34 +4,39 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ratio</title>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="index.css">
 </head>
 <body>
-<header>
-  <h1>Ratio</h1>
-  <p>Read this week’s coverage of a political question, then weigh each side.</p>
-</header>
-<main>
+<header class="hero">
+  <div class="bar"><h1>Ratio</h1><span id="server">Waking server…</span></div>
+  <p class="lead">See every side of the argument, and where it comes from.</p>
   <form id="searchForm">
     <input id="textInput" type="text" maxlength="300" required aria-label="Political question" placeholder="Enter a pressing political question">
-    <button id="submitBtn">Analyze coverage</button>
+    <button>Analyze</button>
     <label><input type="checkbox" id="refresh"> Fetch fresh articles (uses credits)</label>
   </form>
-  <section id="history" hidden>
-    <h2>Recent topics</h2>
+  <div id="history" hidden>
+    <span>Recent:</span>
     <div id="historyList"></div>
-    <button id="clearHistory" class="link" type="button">Clear history</button>
-  </section>
+    <button id="clearHistory" type="button">Clear</button>
+  </div>
+</header>
+<main>
   <p id="status" role="status"></p>
-  <section id="articles" hidden>
-    <h2>Coverage</h2>
-    <div id="articleList"></div>
-    <button id="dbButton" type="button">Break down debate</button>
+  <nav id="jump" aria-label="Results" hidden><a href="#debate">Debate</a><a href="#articles">Coverage</a></nav>
+  <section id="debate" aria-labelledby="debateTitle" hidden>
+    <h2 id="debateTitle">The debate</h2>
+    <p class="note">Numbers point to the closest matching articles. Open them to confirm the claim.</p>
+    <div id="sides"></div>
   </section>
-  <section id="debate" hidden></section>
+  <button id="retry" type="button" hidden>Retry debate breakdown</button>
+  <section id="articles" aria-labelledby="coverageTitle" hidden>
+    <h2 id="coverageTitle">Coverage</h2>
+    <div id="articleList"></div>
+  </section>
 </main>
-<footer><span id="server">Waking server…</span> Summaries are AI-generated. Check the sources.</footer>
+<footer>Summaries are AI-generated. Check the sources.</footer>
 <script src="main.js"></script>
 </body>
 </html>
