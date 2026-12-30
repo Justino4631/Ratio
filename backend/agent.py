@@ -20,12 +20,20 @@ class Summary(BaseModel):
             " and impacts the retelling of the story"
         )
     )
+    bias_score: int = Field(ge=1, le=10, description="How slanted the presentation and rhetoric are: 1 is neutral, 10 is heavily slanted.")
+    bias_reason: str = Field(description="One sentence explaining the bias score.")
+
+class Evidence(BaseModel):
+    claim: str = Field(description="A concrete fact, quote or claim this side uses as support.")
+    sources: list[int] = Field(description="The id numbers of the articles that contain this claim.")
 
 class ArgumentAnalysis(BaseModel):
     side: str = Field(description="Name of a major side or perspective in the debate (e.g., political group, organization, or viewpoint) present in the provided texts")
     arguments: list[str] = Field(description="2-4 concise 1-2 sentence summaries of this side's core arguments, based on only the provided texts.")
-    evidence: list[str] = Field(description="Concrete facts, quotes, or claims this side uses as support. Include a URL only if it appears directly in the provided text.")
+    evidence: list[Evidence] = Field(description="Support for this side, each tied to its source articles.")
     flaws: list[str] = Field(description="Potential weaknesses, biases, logical fallacies, or missing context in this side's arguments, grounded in the provided texts.")
+    strength_score: int = Field(ge=1, le=10, description="Strength of this side's argument given its evidence and flaws: 1 is weak, 10 is strong. Judge every side by the same standard.")
+    strength_reason: str = Field(description="One sentence explaining the strength score.")
 
 class DebateBreakdown(BaseModel):
     topic: str = Field(description="The core question or issue being debated.")
@@ -95,14 +103,14 @@ def breakdown_debate(content: list, model: str = "gemini-3.5-flash-lite") -> Deb
         "Break down the debate over the topic covered in these analyses of articles. "
         "Use ONLY the given text and data to base your points. "
         "Return valid JSON matching the schema.\n\n"
-        f"{json.dumps(content, indent=2)}"
+        f"{json.dumps(content)}"
     )
     
     response = client.models.generate_content(
         model=model,
         contents=prompt,
         config=types.GenerateContentConfig(
-            max_output_tokens=8192,
+            max_output_tokens=16384,
             response_mime_type="application/json",
             response_schema=DebateBreakdown
         ),

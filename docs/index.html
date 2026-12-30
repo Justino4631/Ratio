@@ -9,11 +9,19 @@
 </head>
 <body>
 <header class="hero">
-  <div class="bar"><h1>Ratio</h1><span id="server">Waking server…</span></div>
+  <div class="bar"><h1>Ratio</h1><span id="server">Waking server…</span><button id="openSettings" type="button" aria-haspopup="dialog">⚙ Settings</button></div>
   <p class="lead">See every side of the argument, and where it comes from.</p>
   <form id="searchForm">
     <input id="textInput" type="text" maxlength="300" required aria-label="Political question" placeholder="Enter a pressing political question">
     <button>Analyze</button>
+    <div class="options">
+      <label>Topic <select id="category">
+        <option value="all">All</option><option value="world">World</option><option value="usa">USA</option>
+        <option value="politics">Politics</option><option value="health">Health</option><option value="finance">Finance</option>
+        <option value="economy">Economy</option><option value="technology">Technology</option><option value="climate">Climate</option>
+      </select></label>
+      <label>Depth <input type="range" id="depth" min="5" max="20" value="5"> <output id="depthValue">5 articles</output></label>
+    </div>
     <label><input type="checkbox" id="refresh"> Fetch fresh articles (uses credits)</label>
   </form>
   <div id="history" hidden>
@@ -24,19 +32,44 @@
 </header>
 <main>
   <p id="status" role="status"></p>
-  <nav id="jump" aria-label="Results" hidden><a href="#debate">Debate</a><a href="#articles">Coverage</a></nav>
+  <section id="featured" aria-labelledby="featuredTitle">
+    <h2 id="featuredTitle">Pressing questions</h2>
+    <p class="note" id="featuredNote">Loading ready-made analyses…</p>
+    <div id="featuredList"></div>
+  </section>
+  <nav id="jump" aria-label="Results" hidden><button type="button" data-tab="debate">Debate</button><button type="button" data-tab="coverage">Coverage</button></nav>
   <section id="debate" aria-labelledby="debateTitle" hidden>
     <h2 id="debateTitle">The debate</h2>
-    <p class="note">Numbers point to the closest matching articles. Open them to confirm the claim.</p>
+    <p class="note">Numbers point to the articles cited for each claim. Scores are AI judgments.</p>
     <div id="sides"></div>
   </section>
   <button id="retry" type="button" hidden>Retry debate breakdown</button>
   <section id="articles" aria-labelledby="coverageTitle" hidden>
     <h2 id="coverageTitle">Coverage</h2>
+    <div class="toolbar">
+      <input type="search" id="find" placeholder="Search these articles" aria-label="Search these articles">
+      <select id="sort" aria-label="Sort articles"><option value="original">Original order</option><option value="low">Least biased first</option><option value="high">Most biased first</option><option value="new">Newest first</option></select>
+      <button type="button" id="expand">Expand all</button>
+    </div>
+    <p id="noMatch" hidden>No articles match that search.</p>
     <div id="articleList"></div>
   </section>
 </main>
 <footer>Summaries are AI-generated. Check the sources.</footer>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 id="settingsTitle">Settings</h2>
+    <label>Theme <select data-setting="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Accent <select data-setting="accent"><option value="violet">Violet</option><option value="teal">Teal</option><option value="rose">Rose</option><option value="amber">Amber</option></select></label>
+    <label>Text size <select data-setting="size"><option value="15px">Small</option><option value="16px">Medium</option><option value="18px">Large</option></select></label>
+    <label>Default topic <select data-setting="category" id="defaultCategory"></select></label>
+    <label>Default depth <input type="number" data-setting="depth" min="5" max="20"></label>
+    <label>Compact cards <input type="checkbox" data-setting="compact"></label>
+    <label>Break down debate automatically <input type="checkbox" data-setting="auto"></label>
+    <button type="button" id="wipe">Clear search history</button>
+    <button>Done</button>
+  </form>
+</dialog>
 <script src="main.js"></script>
 </body>
 </html>

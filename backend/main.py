@@ -1,4 +1,7 @@
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +12,18 @@ from database import cache_get, cache_set, init_db
 from tavily_search import get_articles, get_content
 
 TOPIC_TTL = 24 * 60 * 60
+VERSION = "v2"
+
+CATEGORIES = {"all": "", "world": "world international", "usa": "United States", "politics": "politics policy",
+              "health": "health", "finance": "finance markets", "economy": "economy",
+              "technology": "technology", "climate": "climate environment"}
+
+FEATURED = [
+    ("Should the US change its tariff policy?", "economy"),
+    ("How should the US enforce immigration law?", "usa"),
+    ("Should AI be regulated more strictly?", "technology"),
+    ("How should the US lower health care costs?", "health"),
+]
 
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -17,13 +32,16 @@ init_db()
 class Prompt(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     refresh: bool = False
+    depth: int = Field(default=5, ge=5, le=20)
+    category: Literal["all", "world", "usa", "politics", "health", "finance",
+                      "economy", "technology", "climate"] = "all"
 
 def topic_key(text: str) -> str:
     return " ".join(text.lower().split()).rstrip("?.! ")
 
 def analyze_article(article: dict) -> dict | None:
     url = article.get("url")
-    saved = cache_get(f"url:{url}")
+    saved = cache_get(f"{VERSION}:url:{url}")
     if saved:
         return saved
     try:
@@ -33,13 +51,13 @@ def analyze_article(article: dict) -> dict | None:
         return None
     result = {"title": article.get("title"), "url": url,
               "published": article.get("published"), **analysis.model_dump()}
-    cache_set(f"url:{url}", result)
+    cache_set(f"{VERSION}:url:{url}", result)
     return result
 
-
-def run_article_analyses(prompt: str) -> list[dict]:
+def run_article_analyses(prompt: str, depth: int, category: str) -> list[dict]:
     try:
-        articles = get_content(get_articles(prompt, time_frame="7d", max_results=10))
+        articles = get_content(get_articles(f"{prompt} {CATEGORIES[category]}".strip(), time_frame="7d",
+                                            max_results=min(20, depth + 5)))
     except Exception as e:
         print(f"Search failed: {e}", flush=True)
         raise HTTPException(502, "The news search failed")
@@ -48,46 +66,88 @@ def run_article_analyses(prompt: str) -> list[dict]:
 
     analyses = []
     with ThreadPoolExecutor(max_workers=3) as pool:
-        while articles and len(analyses) < 5:
-            need = 5 - len(analyses)
+        while articles and len(analyses) < depth:
+            need = depth - len(analyses)
             batch, articles = articles[:need], articles[need:]
             analyses += [a for a in pool.map(analyze_article, batch) if a]
     if not analyses:
         raise HTTPException(502, "Found articles but could not analyze them")
     return analyses
 
+def get_analyses_key(p: Prompt) -> str:
+    return f"{VERSION}:topic:{p.category}:{p.depth}:{topic_key(p.text)}"
+
+def get_debate(analyses: list[dict]) -> dict:
+    key = f"{VERSION}:debate:" + "|".join(str(a["url"]) for a in analyses)
+    saved = cache_get(key)
+    if saved:
+        return saved
+    fields = ("title", "tldr", "key_points", "facts", "bias")
+    numbered = [{"id": i, **{f: a[f] for f in fields}} for i, a in enumerate(analyses, 1)]
+    result = breakdown_debate(numbered).model_dump()
+    cache_set(key, result)
+    return result
 
 @app.post("/process")
 def process_query(payload: Prompt):
-    key = f"topic:{topic_key(payload.text)}"
+    key = get_analyses_key(payload)
     if not payload.refresh:
         saved = cache_get(key, TOPIC_TTL)
         if saved:
             return {"cached": True, "analyses": saved}
-    analyses = run_article_analyses(payload.text)
+    analyses = run_article_analyses(payload.text, payload.depth, payload.category)
     cache_set(key, analyses)
     return {"cached": False, "analyses": analyses}
 
-
 @app.post("/breakdown")
 def process_breakdown(payload: Prompt):
-    key = topic_key(payload.text)
-    analyses = cache_get(f"topic:{key}")
+    analyses = cache_get(get_analyses_key(payload))
     if not analyses:
         raise HTTPException(404, "Analyze this topic first")
-    
-    debate_key = f"debate:{key}:" + "|".join(sorted(str(a["url"]) for a in analyses))
-    saved = cache_get(debate_key)
-    if saved:
-        return saved
     try:
-        result = breakdown_debate(analyses).model_dump()
+        return get_debate(analyses)
     except Exception as e:
         print(f"Breakdown failed: {e}", flush=True)
         raise HTTPException(500, "Could not generate the breakdown")
-    cache_set(debate_key, result)
-    return result
 
+featured_lock = threading.Lock()
+last_attempt = 0.0
+
+def saved_featured() -> list[dict]:
+    return [item for q, _ in FEATURED if (item := cache_get(f"{VERSION}:featured:{q}"))]
+
+def refresh_featured() -> None:
+    """Regenerate missing or day-old featured analyses, one run at a time. NOTE: Generated by Claude"""
+    global last_attempt
+    if not featured_lock.acquire(blocking=False):
+        return
+    try:
+        if time.time() - last_attempt < 3600:
+            return
+        last_attempt = time.time()
+        for question, category in FEATURED:
+            key = f"{VERSION}:featured:{question}"
+            if cache_get(key, TOPIC_TTL):
+                continue
+            try:
+                analyses = run_article_analyses(question, 5, category)
+                cache_set(key, {"question": question, "updated": time.time(),
+                                "analyses": analyses, "breakdown": get_debate(analyses)})
+            except Exception as e:
+                print(f"Featured topic failed ({question}): {e}", flush=True)
+    finally:
+        featured_lock.release()
+
+def start_featured_refresh() -> None:
+    threading.Thread(target=refresh_featured, daemon=True).start()
+
+start_featured_refresh()
+
+@app.get("/featured")
+def featured():
+    start_featured_refresh()
+    items = saved_featured()
+    return {"items": items, "pending": len(items) < len(FEATURED)}
 
 @app.get("/safety")
 def hello():

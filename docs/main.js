@@ -1,11 +1,9 @@
 const API = "https://ratio-udyi.onrender.com";
 const KEY = "ratio-history";
 const $ = id => document.getElementById(id);
-const STOP = new Set("that this with from have has had will would their they them than then were been being about which while into over after also said says more most some such only other could should there what when where who".split(" "));
-let topic = "";
+let current = {};
 let articles = [];
 
-// textContent only, so article text can never run as HTML
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -24,22 +22,19 @@ function list(title, items, decorate) {
   return box;
 }
 
-// The API does not say which article backs a claim, so match by shared words and numbers
-const words = text => new Set((String(text).toLowerCase().match(/[a-z]{4,}|\d[\d,.]*\d|\d/g) || []).filter(w => !STOP.has(w)));
-function findSources(claim) {
-  const linked = articles.map((a, i) => a.url && claim.includes(a.url) ? i : -1).filter(i => i >= 0);
-  if (linked.length) return linked;
-  const wanted = [...words(claim)];
-  const weight = w => /\d/.test(w) ? 3 : 1;
-  const total = wanted.reduce((sum, w) => sum + weight(w), 0);
-  return articles.map((a, i) => {
-    const have = words([a.title, a.tldr, a.key_points, a.facts].flat().join(" "));
-    const hit = wanted.reduce((sum, w) => sum + (have.has(w) ? weight(w) : 0), 0);
-    return { i, score: total ? hit / total : 0 };
-  }).filter(m => m.score >= 0.35).sort((a, b) => b.score - a.score).slice(0, 2).map(m => m.i);
+function score(label, value, reason) {
+  const box = el("div", "", "score");
+  const meter = el("meter");
+  meter.min = 0; meter.max = 10; meter.value = value;
+  meter.setAttribute("aria-label", label);
+  box.append(el("strong", `${label}: ${value}/10`), meter, el("div", reason));
+  return box;
 }
 
 function openArticle(i) {
+  showTab("coverage");
+  $("find").value = "";
+  applyView();
   const card = $(`article-${i}`);
   card.querySelector("details").open = true;
   card.scrollIntoView({ block: "center" });
@@ -48,17 +43,14 @@ function openArticle(i) {
   setTimeout(() => card.classList.remove("flash"), 2000);
 }
 
-function evidence(li, claim) {
-  li.append(claim.replace(/\(?\[?(source:\s*)?https?:\/\/[^\s)\]]+\]?\)?/gi, "").trim());
-  const found = findSources(claim);
-  if (!found.length) li.append(el("span", " (no clear source match)", "unmatched"));
-  found.forEach(i => {
-    const b = el("button", String(i + 1), "pointer");
-    b.type = "button";
-    b.setAttribute("aria-label", `Go to article ${i + 1}: ${articles[i].title || "Untitled"}`);
-    b.title = articles[i].title || "";
-    b.onclick = () => openArticle(i);
-    li.append(b);
+function evidence(li, item) {
+  li.append(item.claim);
+  [...new Set(item.sources)].map(n => n - 1).filter(i => articles[i]).forEach(i => {
+    const btn = el("button", String(i + 1), "pointer");
+    btn.type = "button";
+    btn.setAttribute("aria-label", `Go to article ${i + 1}: ${articles[i].title || "Untitled"}`);
+    btn.onclick = () => openArticle(i);
+    li.append(btn);
   });
 }
 
@@ -77,7 +69,7 @@ function renderArticles() {
     const more = el("details");
     more.append(el("summary", "Key points, facts and bias check"), list("Key points", a.key_points),
       list("Facts", a.facts), el("h4", "Bias check"), el("p", a.bias));
-    card.append(meta, el("h3", a.title || "Untitled article"), el("p", a.tldr), more);
+    card.append(meta, el("h3", a.title || "Untitled article"), el("p", a.tldr), score("Bias", a.bias_score, a.bias_reason), more);
     if (safe) {
       const link = el("a", "Read the original");
       link.href = a.url; link.target = "_blank"; link.rel = "noopener noreferrer";
@@ -86,6 +78,8 @@ function renderArticles() {
     return card;
   }));
   $("articles").hidden = false;
+  applyView();
+  showTab("coverage");
 }
 
 function loadHistory() {
@@ -93,10 +87,15 @@ function loadHistory() {
 }
 function renderHistory(items = loadHistory()) {
   $("history").hidden = !items.length;
-  $("historyList").replaceChildren(...items.map(t => {
-    const b = el("button", t);
+  $("historyList").replaceChildren(...items.map(item => {
+    // Older history entries are plain strings
+    const q = typeof item === "string" ? { text: item, depth: 5, category: "all" } : item;
+    const b = el("button", `${q.text} (${q.depth}${q.category === "all" ? "" : ", " + q.category})`);
     b.type = "button";
-    b.onclick = () => { $("textInput").value = t; $("refresh").checked = false; analyze(t); };
+    b.onclick = () => {
+      $("textInput").value = q.text; $("category").value = q.category; $("depth").value = q.depth;
+      $("depth").oninput(); $("refresh").checked = false; analyze(q);
+    };
     return b;
   }));
 }
@@ -119,48 +118,155 @@ async function post(path, body) {
   return data;
 }
 
+function renderDebate(data) {
+  $("debateTitle").textContent = data.topic;
+  $("sides").replaceChildren(...data.sides.map(s => {
+    const card = el("article", "", "card side");
+    card.append(el("h3", s.side), score("Argument strength", s.strength_score, s.strength_reason),
+      list("Arguments", s.arguments), list("Evidence", s.evidence, evidence), list("Weak spots", s.flaws));
+    return card;
+  }));
+  $("debate").hidden = false;
+  showTab("debate");
+}
+
 async function breakdown() {
   $("retry").hidden = true;
   setStatus("Coverage is ready. Breaking down the debate…", "busy");
   try {
-    const data = await post("/breakdown", { text: topic });
-    $("debateTitle").textContent = data.topic;
-    $("sides").replaceChildren(...data.sides.map(s => {
-      const card = el("article", "", "card side");
-      card.append(el("h3", s.side), list("Arguments", s.arguments), list("Evidence", s.evidence, evidence), list("Weak spots", s.flaws));
-      return card;
-    }));
-    $("debate").hidden = false;
-    setStatus("Analysis ready.");
+    renderDebate(await post("/breakdown", current));
+    setStatus(`Analysis ready. ${articles.length} of ${current.depth} requested articles analyzed.`);
   } catch (err) {
+    $("retry").textContent = "Retry debate breakdown";
     $("retry").hidden = false;
     setStatus(`Debate breakdown failed: ${err.message}`, "error");
   }
 }
 
-async function analyze(text) {
-  if (!text) return;
+async function analyze(query) {
+  if (!query.text) return;
   setBusy(true);
   ["debate", "articles", "jump", "retry"].forEach(id => $(id).hidden = true);
-  setStatus("Reading coverage. A new topic can take a minute…", "busy");
+  setStatus("Reading coverage. Deeper searches take longer…", "busy");
   try {
-    const data = await post("/process", { text, refresh: $("refresh").checked });
-    topic = text;
+    const data = await post("/process", { ...query, refresh: $("refresh").checked });
+    current = query;
     articles = data.analyses;
     renderArticles();
     $("jump").hidden = false;
     $("refresh").checked = false;
-    saveHistory([text, ...loadHistory().filter(t => t.toLowerCase() !== text.toLowerCase())].slice(0, 8));
-    await breakdown();
+    const same = h => (h.text || h).toLowerCase() === query.text.toLowerCase();
+    saveHistory([query, ...loadHistory().filter(h => !same(h))].slice(0, 8));
+    if (settings.auto) await breakdown();
+    else {
+      $("retry").textContent = "Break down debate";
+      $("retry").hidden = false;
+      setStatus("Coverage is ready.");
+    }
   } catch (err) {
     setStatus(`${err.message}. Try again.`, "error");
   } finally { setBusy(false); }
 }
 
-$("searchForm").onsubmit = e => { e.preventDefault(); analyze($("textInput").value.trim()); };
+function showFeatured(item) {
+  articles = item.analyses;
+  renderArticles();
+  renderDebate(item.breakdown);
+  $("jump").hidden = false;
+  $("retry").hidden = true;
+  setStatus(`Showing a saved analysis: ${item.question}`);
+  $("debate").scrollIntoView();
+}
+
+async function loadFeatured(tries = 0) {
+  try {
+    const res = await fetch(`${API}/featured`);
+    if (!res.ok) throw new Error();
+    const { items, pending } = await res.json();
+    $("featuredList").replaceChildren(...items.map(item => {
+      const b = el("button", item.question);
+      b.type = "button";
+      b.append(el("small", `${item.analyses.length} articles · ${new Date(item.updated * 1000).toLocaleDateString()}`));
+      b.onclick = () => showFeatured(item);
+      return b;
+    }));
+    $("featuredNote").textContent = items.length ? "Ready to read now." : "Analyses are being prepared…";
+    if (pending && tries < 10) setTimeout(() => loadFeatured(tries + 1), 20000);
+  } catch {
+    $("featuredNote").textContent = "Couldn't load featured analyses. Refresh to try again.";
+  }
+}
+
+$("searchForm").onsubmit = e => { e.preventDefault(); analyze({ text: $("textInput").value.trim(), depth: Number($("depth").value), category: $("category").value }); };
+$("depth").oninput = () => $("depthValue").textContent = `${$("depth").value} articles`;
 $("retry").onclick = async () => { setBusy(true); await breakdown(); setBusy(false); };
 $("clearHistory").onclick = () => saveHistory([]);
 renderHistory();
+loadFeatured();
 fetch(`${API}/safety`)
   .then(r => $("server").textContent = r.ok ? "Server ready" : "Server error")
   .catch(() => $("server").textContent = "Server unreachable");
+
+function showTab(name) {
+  document.querySelector("main").dataset.tab = name;
+  document.querySelectorAll("[data-tab]").forEach(b => b.tagName === "BUTTON" && b.setAttribute("aria-pressed", b.dataset.tab === name));
+}
+document.querySelectorAll("#jump button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+function applyView() {
+  const term = $("find").value.trim().toLowerCase();
+  const mode = $("sort").value;
+  const cards = [...$("articleList").children];
+  cards.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const rank = i => mode === "low" ? articles[i].bias_score : mode === "high" ? -articles[i].bias_score : mode === "new" ? -(Date.parse(articles[i].published) || 0) : i;
+  const order = cards.map((_, i) => i).sort((a, b) => rank(a) - rank(b));
+  order.forEach(i => $("articleList").append($(`article-${i}`)));
+  cards.forEach(c => c.hidden = !c.textContent.toLowerCase().includes(term));
+  $("noMatch").hidden = cards.some(c => !c.hidden);
+}
+$("find").oninput = $("sort").onchange = applyView;
+$("expand").onclick = () => {
+  const all = [...$("articleList").querySelectorAll("details")];
+  const open = all.some(d => !d.open);
+  all.forEach(d => d.open = open);
+  $("expand").textContent = open ? "Collapse all" : "Expand all";
+};
+
+const DEFAULTS = { theme: "system", accent: "violet", size: "16px", category: "all", depth: 5, compact: false, auto: true };
+let settings = { ...DEFAULTS };
+try { Object.assign(settings, JSON.parse(localStorage.getItem("ratio-settings"))); } catch {}
+
+function applySettings(resetSearch) {
+  const root = document.documentElement;
+  if (settings.theme === "system") delete root.dataset.theme;
+  else root.dataset.theme = settings.theme;
+  root.dataset.accent = settings.accent;
+  root.style.fontSize = settings.size;
+  document.body.classList.toggle("compact", settings.compact);
+  if (resetSearch) {
+    $("category").value = settings.category;
+    $("depth").value = settings.depth;
+    $("depth").oninput();
+  }
+}
+$("defaultCategory").append(...[...$("category").options].map(o => o.cloneNode(true)));
+document.querySelectorAll("[data-setting]").forEach(input => {
+  const key = input.dataset.setting;
+  const prop = input.type === "checkbox" ? "checked" : "value";
+  input[prop] = settings[key];
+  input.onchange = () => {
+    settings[key] = key === "depth" ? Math.min(20, Math.max(5, Number(input.value) || 5)) : input[prop];
+    input[prop] = settings[key];
+    try { localStorage.setItem("ratio-settings", JSON.stringify(settings)); } catch {}
+    applySettings(key === "depth" || key === "category");
+  };
+});
+$("openSettings").onclick = () => $("settings").showModal();
+$("wipe").onclick = () => { saveHistory([]); $("wipe").textContent = "History cleared"; };
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !/INPUT|SELECT/.test(document.activeElement.tagName) && !$("settings").open) {
+    e.preventDefault();
+    $("textInput").focus();
+  }
+});
+applySettings(true);
