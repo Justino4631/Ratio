@@ -10,8 +10,8 @@ load_dotenv()
 
 class Summary(BaseModel):
     tldr: str = Field(description="2-3 sentence summary using only the text.")
-    key_points: str = Field(description="3-5 concise bullet points.")
-    facts: str = Field(description="Concrete facts from the text only.")
+    key_points: list[str] = Field(description="3-5 concise points.")
+    facts: list[str] = Field(description="Concrete facts from the text only.")
     bias: str = Field(
         description=(
             "Identify any bias or misleading narrative present in only the"
@@ -30,6 +30,12 @@ class ArgumentAnalysis(BaseModel):
 class DebateBreakdown(BaseModel):
     topic: str = Field(description="The core question or issue being debated.")
     sides: list[ArgumentAnalysis] = Field(description="A list of all major sides identified in the provided texts, each with its own arguments, evidence, and flaws.")
+
+def get_client() -> genai.Client:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
+    return genai.Client(api_key=api_key)
 
 def clean_content(content: dict) -> str:
     if not isinstance(content, dict):
@@ -52,15 +58,11 @@ def clean_content(content: dict) -> str:
     if not isinstance(article_text, str) or not article_text.strip():
         raise ValueError("Article dictionary is missing usable 'text' content.")
 
-    lines.append(f"\nArticle: {article_text.strip()}")
+    lines.append(f"\nArticle: {article_text.strip()[:12000]}")
     return "\n".join(lines)
 
 def analyze_text(content: dict, model: str = "gemini-3.5-flash-lite") -> Summary:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
-
-    client = genai.Client(api_key=api_key)
+    client = get_client()
     cleaned = clean_content(content)
 
     prompt = (
@@ -87,15 +89,11 @@ def analyze_text(content: dict, model: str = "gemini-3.5-flash-lite") -> Summary
     return Summary.model_validate_json(raw)
 
 def breakdown_debate(content: list, model: str = "gemini-3.5-flash-lite") -> DebateBreakdown:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Missing GEMINI_API_KEY environment variable")
-    
-    client = genai.Client(api_key=api_key)
+    client = get_client()
     
     prompt = (
-        "Break down the debate over the topic covered in these analyses of articles."
-        "Use ONLY the given text and data to base your points."
+        "Break down the debate over the topic covered in these analyses of articles. "
+        "Use ONLY the given text and data to base your points. "
         "Return valid JSON matching the schema.\n\n"
         f"{json.dumps(content, indent=2)}"
     )
@@ -104,7 +102,7 @@ def breakdown_debate(content: list, model: str = "gemini-3.5-flash-lite") -> Deb
         model=model,
         contents=prompt,
         config=types.GenerateContentConfig(
-            max_output_tokens=2048,
+            max_output_tokens=8192,
             response_mime_type="application/json",
             response_schema=DebateBreakdown
         ),

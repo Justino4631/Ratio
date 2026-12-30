@@ -1,97 +1,37 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ratio</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratio</title>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="index.css">
 </head>
 <body>
-    <input type="text" placeholder="Enter a pressing political question..." id="textInput">
-    <button id="submitBtn">Submit</button>
-    <button id="safetyBtn">Test Safety</button>
-    <pre id="output">Press a button and check this output to see if something happens...</pre>
-
-    <pre id="debateBreakdown">Click the 'break down debate' button and stuff will appear here...</pre>
-    <button id="dbButton">Break down debate</button>
-
-    <script>
-        const url = "https://ratio-udyi.onrender.com";
-        const outputPgph = document.getElementById("output")
-        const dbPgph = document.getElementById("debateBreakdown")
-
-        let latestAnalyses = [];
-
-        document.getElementById("safetyBtn").addEventListener("click", () => {
-            fetch(`${url}/safety`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json"
-                }
-            })
-            .then(response => {
-                if(!response.ok){
-                    outputPgph.textContent = `HTTP Error after safety button pressed: ${response.status}`
-                    throw new Error(`HTTP Error: ${response.status}`)
-                }
-                return response.json()
-            })
-            .then(data => {
-                outputPgph.textContent = `Safety button pressed. Output: ${JSON.stringify(data, null, 2)}`
-                console.log(`Safety button pressed. Output: ${data}`)
-            })
-            .catch(err => console.error(err))
-        })
-
-        document.getElementById("submitBtn").addEventListener("click", async () => {
-            const text = document.getElementById("textInput").value.trim();
-            fetch(`${url}/process`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ text })
-            })
-                .then(response => {
-                    if(!response.ok){
-                        outputPgph.textContent = `HTTP Error after AT article analyses tested: ${response.status}`
-                        throw new Error(`HTTP Error: ${response.status}`)
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    latestAnalyses = data;
-                    output.textContent = `Testing AI article analyses: ${JSON.stringify(data, null, 2)}`; 
-                    console.log(data)
-                })
-                .catch(err => console.error(err));
-        })
-
-        document.getElementById("dbButton").addEventListener("click", async () => {
-            if(!latestAnalyses.length){
-                dbPgph.textContent = "Run 'Submit' first with topic question to fetch article analyses";
-                return;
-            }
-
-            dbPgph.textContent = "Breaking down debate..."
-
-            fetch(`${url}/breakdown`, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({analyses: latestAnalyses})
-            })
-            .then(response => {
-                if(!response.ok){
-                    dbPgph.textContent = `HTTP Error after Debate Breakdown Tested: ${response.status}`
-                    throw new Error(`HTTP Error: ${response.status}`)
-                }
-                return response.json()
-            })
-            .then(data => {
-                dbPgph.textContent = `Debate Breakdown: ${JSON.stringify(data, null, 2)}`;
-                console.log(data);
-            })
-            .catch(err => console.error(err))
-        })
-    </script>
+<header>
+  <h1>Ratio</h1>
+  <p>Read this week’s coverage of a political question, then weigh each side.</p>
+</header>
+<main>
+  <form id="searchForm">
+    <input id="textInput" type="text" maxlength="300" required aria-label="Political question" placeholder="Enter a pressing political question">
+    <button id="submitBtn">Analyze coverage</button>
+    <label><input type="checkbox" id="refresh"> Fetch fresh articles (uses credits)</label>
+  </form>
+  <section id="history" hidden>
+    <h2>Recent topics</h2>
+    <div id="historyList"></div>
+    <button id="clearHistory" class="link" type="button">Clear history</button>
+  </section>
+  <p id="status" role="status"></p>
+  <section id="articles" hidden>
+    <h2>Coverage</h2>
+    <div id="articleList"></div>
+    <button id="dbButton" type="button">Break down debate</button>
+  </section>
+  <section id="debate" hidden></section>
+</main>
+<footer><span id="server">Waking server…</span> Summaries are AI-generated. Check the sources.</footer>
+<script src="main.js"></script>
 </body>
 </html>
